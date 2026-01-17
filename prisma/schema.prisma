@@ -1,0 +1,99 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url       = env("POSTGRES_URL")
+  directUrl = env("POSTGRES_URL_NON_POOLING")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  name      String
+  email     String   @unique
+  password  String
+  role      String   @default("CHANICH") // "KOMONARIT", "MADRICH", "SYSTEM_ADMIN", "CHANICH"
+  gender    String   @default("MALE")    // "MALE" or "FEMALE"
+  maxEventsOverride Int?   // Optional override for this specific user (and their partners)
+  maxWeeklyEventsOverride Int? // Optional override for max events per week
+  maxDurationOverride Int? // Optional override for max peula duration (minutes)
+  color     String? // Hex color code for calendar events (Madrich/Team color)
+  shevet    String? // "רעים", "נבטים", etc.
+  canUploadPhotos Boolean @default(false)
+
+  // Many-to-Many Self Relation for Partners (Madshim)
+  partners  User[]    @relation("UserPartners")
+  partnerOf User[]    @relation("UserPartners")
+
+  events    Event[]   @relation("CreatedEvents")
+  collaboratorEvents Event[] @relation("CollaboratorEvents")
+  auditLogs AuditLog[]
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Event {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  type        String   @default("OTHER") // PEULA, CHAVAB, YESHATZ, CLEANING, OTHER
+  location    String   @default("SNIF")  // SNIF, OTHER
+  
+  startTime   DateTime
+  endTime     DateTime
+  
+  creatorId   String
+  creator     User     @relation("CreatedEvents", fields: [creatorId], references: [id])
+  collaborators User[] @relation("CollaboratorEvents")
+  
+  customColor String?  // Specific color for this event (overrides user color)
+
+  deletedAt   DateTime? // Soft Delete support
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model SystemSettings {
+  id                         String   @id @default(cuid())
+  isFrozen                   Boolean  @default(false)
+  maxPeulaDurationMinutes    Int      @default(120) // Global override
+  maxEventsPerMadrichPerWeek Int      @default(3)
+  maxConcurrentEvents        Int      @default(5)   // Global limit
+  snifColor                  String   @default("#f97316") // Default Orange
+  staffColor                 String   @default("#1e40af") // Default Blue
+  updatedAt                  DateTime @updatedAt
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  action    String
+  details   String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  timestamp DateTime @default(now())
+}
+
+model Restriction {
+  id              String @id @default(cuid())
+  maxHoursPerWeek Int    @default(5)
+  maxDaysPerWeek  Int    @default(3)
+  minDurationMinutes Int @default(30)
+  maxDurationMinutes Int @default(180)
+}
+
+model CalendarNote {
+  id        String   @id @default(cuid())
+  date      DateTime
+  type      String   // "DAY" or "WEEK"
+  content   String?
+  imageUrl  String? // Path to uploaded image
+  updatedAt DateTime @updatedAt
+
+  @@unique([date, type])
+}
